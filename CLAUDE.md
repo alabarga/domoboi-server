@@ -35,14 +35,14 @@ python manage.py graph_models nilm -o nilm_models.png
 
 ## Architecture
 
-This is a single-Django-app project. All domain logic lives in the `nilm/` app; `domoboi/` is the project configuration package only.
+Domain logic lives in the `nilm/` app; `domoboi/` is the project configuration package only. The `reconstruction/` app is a staff-only add-on for NILM signal reconstruction and manual event labeling — see its own `reconstruction/INTEGRATION.md`.
 
 ### Settings & secrets
 
 - `domoboi/settings.py` — main settings; reads DB config from env vars (`DOMOBOI_DB_*`), defaults to PostgreSQL.
 - `domoboi/local_settings.py` — git-ignored override; must define `SECRET_KEY` and `EDGE_API_TOKEN`. Falls back to env vars if absent.
 - Two database aliases: `default` (PostgreSQL, used in production) and `development` (SQLite at `db.sqlite3`).
-- `USE_TZ = False` — datetimes are naive (no timezone info stored).
+- `USE_TZ = True`, `TIME_ZONE = 'Europe/Madrid'` — the DB stores UTC instants; templates and reconstruction views display/group by Madrid local time. API payloads without a timezone are interpreted as Madrid local time.
 
 ### Data models (`nilm/models.py`)
 
@@ -60,7 +60,7 @@ Access control pattern: every view checks `user.is_superuser` first; regular use
 
 ### Views & URLs
 
-All app URLs are under `/nilm/` (namespace `nilm`). The root `/` redirects to `/admin/`.
+All app URLs are under `/nilm/` (namespace `nilm`). The root `/` redirects to `/nilm/`. The `reconstruction/` app lives under its own `/reconstruction/` prefix (see Architecture above).
 
 Key view groups:
 - **Dashboard** (`nilm:dashboard`) — seeds demo data for new users automatically via `ensure_user_has_data_and_events()`.

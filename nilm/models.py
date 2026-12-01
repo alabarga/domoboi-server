@@ -206,6 +206,7 @@ class Event(models.Model):
         ('HEATER', _('Heater')),
         ('COOKTOP', _('Cooktop')),
         ('WATER_HEATER', _('Water heater')),
+        ('BRASERO', _('Brazier')),
     ]
     EVENT_CLASSES = [
         ('NORMAL', _('Normal')),

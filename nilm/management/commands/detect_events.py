@@ -45,7 +45,7 @@ MERGE_GAP = timedelta(minutes=15)
 # Una estufa o radiador con termostato tarda hasta ~40 min en volver a encender
 # (domoboi-08: 1,1 kW 8,5 min cada ~45 min): sus ciclos son el mismo uso. Solo
 # para tipos en los que es plausible; dos microondas a 40 min son dos usos.
-MERGE_GAP_BY_TYPE = {'HEATER': timedelta(hours=1)}
+MERGE_GAP_BY_TYPE = {'HEATER': timedelta(hours=1), 'BRASERO': timedelta(hours=1)}
 
 
 def merge_gap(event_type):
@@ -256,6 +256,14 @@ class Command(BaseCommand):
         daily = det.daily_baseline(recent)
         base = sorted(daily.values())[len(daily) // 2] if daily else None
         declared = set(dev.location.appliances.values_list('type', flat=True))
+        # Qué se repite en esta casa: un ciclo suelto de 1,1 kW / 9 min no dice si es
+        # termo o estufa; 20 al día a todas horas, sí.
+        recent_pairs, _, _ = det.pair_steps(det.remove_spikes(recent, MIN_DELTA_W)[0], MIN_DELTA_W,
+                                            max_hold_s=det.max_hold_s(dev))
+        labels = dict(ClassifiedSession.objects.filter(device=dev, start_time__gte=now - METER_WINDOW)
+                      .values_list('start_time', 'label'))
+        days = (recent[-1][0] - recent[0][0]).total_seconds() / 86400 if recent else 0
+        loads = cls.recurring_loads(recent_pairs, labels, days)
         context = {
             'vivienda': 'persona mayor que vive sola',
             'medidor': {
@@ -264,6 +272,7 @@ class Command(BaseCommand):
                 'base_nocturna_w': round(base) if base is not None else None,
             },
             'aparatos_declarados': sorted(declared) or 'desconocidos: cualquiera compatible',
+            'cargas_recurrentes': loads,
         }
 
         items, local_only = [], 0
@@ -281,7 +290,7 @@ class Command(BaseCommand):
         to_create, seen = [], []
         for b in range(0, len(items), cls.BATCH_SIZE):
             batch = items[b:b + cls.BATCH_SIZE]
-            qitems = [(f'E{i + 1}', cls.describe(s, f'E{i + 1}'), c) for i, (s, c) in enumerate(batch)]
+            qitems = [(f'E{i + 1}', cls.describe(s, f'E{i + 1}', loads), c) for i, (s, c) in enumerate(batch)]
             body = cls.build_request(context, qitems)
             stats['enviadas'] += len(batch)
             if o['dry_run']:

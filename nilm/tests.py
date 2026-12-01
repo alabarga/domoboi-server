@@ -189,7 +189,8 @@ class LocationAppliancesTests(TestCase):
     def test_new_types_in_selector(self):
         url = reverse('nilm:location_appliances', args=[self.loc.pk])
         html = self.client.get(url).content.decode()
-        for code, icon in [('HEATER', 'heat'), ('COOKTOP', 'cooking'), ('WATER_HEATER', 'water_heater')]:
+        for code, icon in [('HEATER', 'heat'), ('COOKTOP', 'cooking'), ('WATER_HEATER', 'water_heater'),
+                           ('BRASERO', 'local_fire_department')]:
             self.assertIn(f'value="{code}"', html)
             self.assertIn(f'>{icon}<', html)
         self.client.post(url, {'type': ['COOKTOP', 'WATER_HEATER']})
@@ -332,6 +333,44 @@ class TransitionSeriesTests(SimpleTestCase):  # sin BD: manage.py test apunta a 
                           (at(303), at(7503), 1000)])  # 2 h de silencio no cortan la estufa
         tuya_pairs, _, _ = det.pair_steps(series, 40)  # con el hueco de Tuya la estufa se perdería
         self.assertEqual(len(tuya_pairs), 1)
+
+
+class RecurringLoadsTests(SimpleTestCase):
+    def test_groups_cycles_and_links_session_to_its_load(self):
+        import datetime as dt
+        from django.utils import timezone
+        from nilm import classification as cls
+        t0 = timezone.make_aware(dt.datetime(2026, 11, 19, 0, 0))
+        pair = lambda h, w, m: {'start': t0 + dt.timedelta(hours=h), 'delta_w': w, 'duration_min': m}
+        # domoboi-08: 1,1 kW / 9 min cada ~2 h todo el día; 2,8 kW / 3 h cada noche; un microondas suelto
+        pairs = ([pair(h, 1100 + h % 3 * 20, 9) for h in range(0, 48, 2)]
+                 + [pair(23 + 24 * d, 2800, 180) for d in range(2)] + [pair(14, 1000, 3)])
+        labels = {pairs[0]['start']: 'WATER_HEATER'}
+        (r1,) = cls.recurring_loads(pairs, labels, days=2)  # la de 2,8 kW no llega a min_count
+        self.assertEqual((r1['id'], r1['veces_dia'], r1['on_min']), ('R1', 12.0, 9))
+        self.assertEqual(r1['reparto_horario'], {'00-06': 25, '06-12': 25, '12-18': 25, '18-24': 25})
+        self.assertEqual(r1['clasificado_antes'], {'WATER_HEATER': 1})
+        session = {'start': t0, 'span_min': 9, 'delta_w': 1120, 'n_cycles': 1, 'on_min': 9, 'duty': 1,
+                   'energy_wh': 168, 'pf': None, 'pf_class': None, 'pf_approx': False}
+        self.assertEqual(cls.describe(session, 'E1', [r1])['carga_recurrente'], 'R1')
+        self.assertNotIn('carga_recurrente', cls.describe(dict(session, on_min=3), 'E1', [r1]))  # el microondas no
+        self.assertEqual(r1['patron'], 'continuo 24 h')
+        # domoboi-09 R2: 150 W, 66 % entre 18 y 24 h, nunca de madrugada → no es la nevera
+        self.assertEqual(cls.pattern({'00-06': 0, '06-12': 9, '12-18': 25, '18-24': 66}),
+                         'nunca de madrugada, sobre todo 18-24 h')
+
+    def test_fridge_cycle_limit_and_coffee_maker(self):
+        from nilm import classification as cls
+        tv = {'delta_w': 88, 'span_min': 230, 'on_min': 230, 'pf_class': None}  # domoboi-09: 4 h seguidas
+        self.assertNotIn('FRIDGE', cls.candidates(tv, set(), 0))
+        self.assertIn('TV', cls.candidates(tv, set(), 0))
+        night_fridge = {'delta_w': 78, 'span_min': 142, 'on_min': 142, 'pf_class': None}  # domoboi-09, 00:50
+        self.assertIn('FRIDGE', cls.candidates(night_fridge, set(), 0))
+        thermostat = {'delta_w': 165, 'span_min': 375, 'on_min': 4, 'pf_class': None}  # 15 ciclos de 4 min
+        self.assertNotIn('TV', cls.candidates(thermostat, set(), 0))
+        self.assertIn('BRASERO', cls.candidates(thermostat, set(), 0))
+        coffee = {'delta_w': 1350, 'span_min': 1.5, 'on_min': 1.5, 'pf_class': None}  # domoboi-14, 09:17
+        self.assertIn('KETTLE', cls.candidates(coffee, set(), 0))
 
 
 class ClassificationTests(TestCase):

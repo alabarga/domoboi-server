@@ -681,8 +681,15 @@ class PushStatsTests(TestCase):
         unsubscribed = User.objects.create_user(username='nosub', password='x')
         for u in (subscribed, unsubscribed):
             u.profile.locations.add(loc)
-        sub = SubscriptionInfo.objects.create(browser='chrome', endpoint='https://push.example/1', auth='a', p256dh='p')
-        PushInformation.objects.create(user=subscribed, subscription=sub)
+        # Two devices for the same user: the stale one fails, the other delivers.
+        for endpoint in ('https://push.example/stale', 'https://push.example/ok'):
+            sub = SubscriptionInfo.objects.create(browser='chrome', endpoint=endpoint, auth='a', p256dh='p')
+            PushInformation.objects.create(user=subscribed, subscription=sub)
+
+        def fake_send(sub, payload, ttl=0):
+            if sub.endpoint.endswith('stale'):
+                raise RuntimeError('404 Not Found')
+            return object()
 
         class SyncThread:  # run the background sender inline
             def __init__(self, target, daemon=None):
@@ -692,13 +699,13 @@ class PushStatsTests(TestCase):
 
         now = timezone.now()
         with mock.patch('threading.Thread', SyncThread), \
-             mock.patch('webpush.send_user_notification') as send, \
+             mock.patch('webpush.utils.send_to_subscription', side_effect=fake_send) as send, \
              self.captureOnCommitCallbacks(execute=True):
             event = Event.objects.create(location=loc, start_time=now, end_time=now,
                                          type='OVEN', class_name='ALERT')
         event.refresh_from_db()
-        self.assertEqual((event.push_sent, event.push_received), (2, 1))
-        send.assert_called_once()
+        self.assertEqual((event.push_targets, event.push_sent, event.push_received), (2, 1, 1))
+        self.assertEqual(send.call_count, 2)
 
         self.client.force_login(subscribed)
         loc_ctx = self.client.get(reverse('nilm:location_list')).context['locations'][0]

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Instala las dos tareas cron que recogen los datos de los enchufes Tuya.
+# Instala las tareas cron que recogen los datos de los enchufes Tuya.
 #
 # Uso (desde cualquier carpeta, con el usuario del servidor que ejecuta Django):
 #     bash scripts/install_tuya_cron.sh            # muestra y pide confirmación

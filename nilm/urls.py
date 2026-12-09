@@ -1,6 +1,6 @@
 from django.urls import path
 from django.views.generic import TemplateView
-from . import views
+from . import views, usage
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView, SpectacularRedocView
 
 app_name = 'nilm'
@@ -8,7 +8,6 @@ app_name = 'nilm'
 urlpatterns = [
     # PWA
     path('sw.js', views.service_worker, name='sw'),
-    path('pwa-ping/', views.pwa_ping, name='pwa_ping'),
     path('offline/', TemplateView.as_view(template_name='nilm/offline.html'), name='offline'),
 
     # Dashboard
@@ -41,6 +40,9 @@ urlpatterns = [
 
     # Events API
     path('events/load-more/', views.EventLoadMoreView.as_view(), name='event_load_more'),
+
+    # Registro de uso: aviso de interacción desde el navegador (nilm/usage.py)
+    path('api/usage/', usage.record_interaction, name='api_usage'),
 
     # Data Ingestion API for Edge devices
     path('api/events/', views.EventIngestionView.as_view(), name='api_event_ingestion'),

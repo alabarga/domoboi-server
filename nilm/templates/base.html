@@ -220,14 +220,6 @@
       return arr;
     }
 
-    function getCsrf() {
-      // Try cookie first, fall back to hidden CSRF input (always present in nav forms)
-      var m = document.cookie.match(/csrftoken=([^;]+)/);
-      if (m) return m[1];
-      var el = document.querySelector('[name=csrfmiddlewaretoken]');
-      return el ? el.value : '';
-    }
-
     function updateBell(subscribed) {
       var btn = document.getElementById('notify-btn');
       var ico = document.getElementById('notify-icon');
@@ -244,13 +236,6 @@
       t.style.cssText = 'position:fixed;bottom:1.5rem;left:50%;transform:translateX(-50%);padding:.6rem 1.2rem;border-radius:999px;font-size:.85rem;font-weight:600;z-index:9999;background:var(--surface-raised);color:var(--text-primary);box-shadow:0 4px 20px rgba(0,0,0,.4);';
       document.body.appendChild(t);
       setTimeout(function() { t.remove(); }, 3000);
-    }
-
-    // Record installed-app usage once per app session (feeds UserProfile.pwa_last_seen)
-    var standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-    if (standalone && !sessionStorage.getItem('pwaPing')) {
-      fetch('{% url "nilm:pwa_ping" %}', {method: 'POST', headers: {'X-CSRFToken': getCsrf()}})
-        .then(function (r) { if (r.ok) sessionStorage.setItem('pwaPing', '1'); });
     }
 
     window.addEventListener('load', function () {
@@ -322,5 +307,40 @@
     });
   })();
   </script>
+{% if user.is_authenticated %}
+  <!-- Registro de uso: avisa al servidor de la primera interacción de cada página y de los clics marcados con data-track -->
+  <script>
+  (function () {
+    var first = false, lastTracked = 0;
+    // Uso como app instalada (iOS: navigator.standalone). Alimenta "Última vez como app" en el admin.
+    var client = ((window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true) ? 'pwa' : 'browser';
+    function send(detail) {
+      try {
+        fetch('/nilm/api/usage/', {
+          method: 'POST', keepalive: true, credentials: 'same-origin',
+          headers: {'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}'},
+          body: JSON.stringify({path: location.pathname, detail: detail, client: client})
+        });
+      } catch (e) {}
+    }
+    // Solo identificadores, nunca el texto de pantalla: puede contener nombres de personas.
+    function label(el) {
+      if (el.dataset && el.dataset.track) return el.dataset.track;
+      if (el.id) return '#' + el.id;
+      var href = el.getAttribute && el.getAttribute('href');
+      return el.tagName.toLowerCase() + (href && href.charAt(0) === '/' ? ' ' + href.split('?')[0] : '');
+    }
+    document.addEventListener('click', function (e) {
+      var t = e.target.closest ? e.target.closest('a,button,[data-track],[role=button]') : null;
+      var now = Date.now();
+      if (t && t.dataset && t.dataset.track && now - lastTracked > 1000) { lastTracked = now; send(label(t)); }
+      else if (!first) { first = true; send(t ? label(t) : 'click'); }
+    }, true);
+    ['touchstart', 'scroll', 'keydown'].forEach(function (name) {
+      window.addEventListener(name, function () { if (!first) { first = true; send(name); } }, {once: true, passive: true});
+    });
+  })();
+  </script>
+{% endif %}
 </body>
 </html>

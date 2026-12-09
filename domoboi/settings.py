@@ -44,6 +44,7 @@ UNFOLD = {
     "SITE_TITLE": _("DOMOBOI"),
     "SITE_HEADER": _("DOMOBOI"),
     "SITE_SUBHEADER": _("Administration platform"),
+    "SITE_URL": "/nilm/",
     "STYLES": [
         lambda request: static("css/dashboard.css"),
         lambda request: static("css/admin_theme.css"),
@@ -76,6 +77,16 @@ UNFOLD = {
         "show_search": True,
         "show_all_applications": False,
         "navigation": [
+            {
+                "title": _("Aplicación"),
+                "items": [
+                    {
+                        "title": _("Volver a DOMOBOI"),
+                        "icon": "arrow_back",
+                        "link": "/nilm/",
+                    },
+                ],
+            },
             {
                 "title": _("Despliegue"),
                 "icon": "sports_motorsports",

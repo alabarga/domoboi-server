@@ -1,6 +1,6 @@
 from django.urls import path
 from django.views.generic import TemplateView
-from . import views
+from . import views, usage
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView, SpectacularRedocView
 
 app_name = 'nilm'
@@ -18,6 +18,7 @@ urlpatterns = [
     path('locations/map/', views.LocationMapView.as_view(), name='location_map'),
     path('locations/<int:pk>/', views.LocationDetailView.as_view(), name='location_detail'),
     path('locations/<int:pk>/edit/', views.LocationUpdateView.as_view(), name='location_update'),
+    path('locations/<int:pk>/appliances/', views.LocationAppliancesView.as_view(), name='location_appliances'),
     path('locations/<int:location_id>/assign/', views.LocationAssignView.as_view(), name='location_assign'),
     
     # Person views
@@ -39,6 +40,9 @@ urlpatterns = [
 
     # Events API
     path('events/load-more/', views.EventLoadMoreView.as_view(), name='event_load_more'),
+
+    # Registro de uso: aviso de interacción desde el navegador (nilm/usage.py)
+    path('api/usage/', usage.record_interaction, name='api_usage'),
 
     # Data Ingestion API for Edge devices
     path('api/events/', views.EventIngestionView.as_view(), name='api_event_ingestion'),

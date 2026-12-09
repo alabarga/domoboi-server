@@ -2,7 +2,12 @@ from django.contrib import admin
 from unfold.admin import ModelAdmin, StackedInline
 from django.utils import timezone
 from datetime import timedelta
-from .models import Location, Person, UserProfile, Measurement, Event, Comment, Device
+from .models import Location, Person, UserProfile, Measurement, Event, Comment, Device, Appliance, UsageEvent
+
+class ApplianceInline(admin.TabularInline):
+    model = Appliance
+    extra = 0
+
 
 @admin.register(Location)
 class LocationAdmin(ModelAdmin):
@@ -10,6 +15,7 @@ class LocationAdmin(ModelAdmin):
     list_filter = ['description']
     search_fields = ['description', 'address']
     ordering = ['description']
+    inlines = [ApplianceInline]
 
     def get_queryset(self, request):
         return super().get_queryset(request).prefetch_related('devices')
@@ -40,9 +46,9 @@ class UserProfileAdmin(ModelAdmin):
 
 @admin.register(Measurement)
 class MeasurementAdmin(ModelAdmin):
-    list_display = ['device', 'get_location', 'timestamp', 'value']
-    list_filter = ['device__location', 'timestamp']
-    search_fields = ['device__device_id', 'device__location__description']
+    list_display = ['device', 'get_device_type', 'get_location', 'timestamp', 'value']
+    list_filter = ['device__device_type', 'device__location', 'timestamp']
+    search_fields = ['device__device_id', 'device__location__description', 'telemetry']
     ordering = ['-timestamp']
     raw_id_fields = ['device']
     date_hierarchy = 'timestamp'
@@ -51,10 +57,15 @@ class MeasurementAdmin(ModelAdmin):
         return obj.location.description if obj.location else "-"
     get_location.short_description = 'Ubicación'
 
+    def get_device_type(self, obj):
+        return obj.device.device_type if obj.device else "-"
+    get_device_type.short_description = 'Tipo'
+    get_device_type.admin_order_field = 'device__device_type'
+
 @admin.register(Event)
 class EventAdmin(ModelAdmin):
-    list_display = ['location', 'type', 'class_name', 'start_time', 'end_time']
-    list_filter = ['type', 'location', 'start_time']
+    list_display = ['location', 'type', 'class_name', 'start_time', 'end_time', 'source', 'confidence']
+    list_filter = ['source', 'type', 'location', 'start_time']
     search_fields = ['location__description', 'class_name', 'description']
     ordering = ['-start_time']
     raw_id_fields = ['location']
@@ -90,6 +101,23 @@ class CommentAdmin(ModelAdmin):
     def get_message_preview(self, obj):
         return obj.message[:50] + '...' if len(obj.message) > 50 else obj.message
     get_message_preview.short_description = 'Message Preview'
+
+
+@admin.register(UsageEvent)
+class UsageEventAdmin(ModelAdmin):
+    """Registro de uso de la app (solo lectura). Resumen por usuario: manage.py usage_report."""
+    list_display = ['timestamp', 'user', 'kind', 'path', 'detail', 'client']
+    list_filter = ['kind', 'client', 'timestamp']
+    search_fields = ['user__username', 'path', 'detail']
+    date_hierarchy = 'timestamp'
+    ordering = ['-timestamp']
+    readonly_fields = ['user', 'timestamp', 'kind', 'path', 'view_name', 'detail', 'client', 'session']
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
 
 
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
@@ -201,3 +229,4 @@ admin.site.register(Device, DeviceAdmin)
 admin.site.register(Comment, CommentAdmin)
 admin.site.register(User, UserAdmin)
 admin.site.register(Group, GroupAdmin)
+admin.site.register(UsageEvent, UsageEventAdmin)

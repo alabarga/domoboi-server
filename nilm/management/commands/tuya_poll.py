@@ -60,15 +60,17 @@ DEFAULT_HISTORY_CODES = "cur_power,cur_current,cur_voltage,add_ele"
 # than as a physical limit — see MILLI_EXPONENT in tuya_energy/dp.py.
 MAX_PLAUSIBLE_CURRENT_A = 100.0
 
-# Tuya's datapoint-log endpoints return at most 100 rows per request, and the
-# v1.0 fallback (/v1.0/devices/{id}/logs) reports has_next=true while serving an
-# empty second page — so pagination cannot get past the cap. Verified: a single
-# 24h window yields 100 readings, while four 6h windows over the same period
-# yield 400. The backfill therefore slices the range into small windows so each
-# request stays well under the limit; without this a day's history is silently
-# truncated to the first 100 rows and still reported as success.
-HISTORY_PAGE_CAP = 100
-DEFAULT_WINDOW_HOURS = 2
+# Tuya serves datapoint logs 100 rows at a time and the client follows the
+# `next_row_key` cursor, so window size no longer bounds how much is retrieved —
+# a 24h window returns however many rows exist (measured: 932). Slicing is kept
+# only as an escape hatch; one window per day matches the underlying client's
+# own day-sized paging and keeps the request count low, which matters because
+# the endpoint throttles.
+#
+# (Until the signing fix in tuya_energy, base64 cursors were percent-encoded and
+# page 2 was rejected with "sign invalid", which the client swallowed — every
+# fetch silently stopped at 100 rows and looked like a server-side page cap.)
+DEFAULT_WINDOW_HOURS = 24
 
 # The datapoint-log endpoint is rate limited, and it degrades rather than
 # failing: hammer it and successive requests return partial results, then empty
@@ -173,8 +175,9 @@ class Command(BaseCommand):
         parser.add_argument(
             "--window-hours", type=float, default=DEFAULT_WINDOW_HOURS,
             help=f"Slice the --history range into windows of this many hours "
-                 f"(default: {DEFAULT_WINDOW_HOURS}). Tuya caps every request at "
-                 f"{HISTORY_PAGE_CAP} rows, so larger windows silently lose data.",
+                 f"(default: {DEFAULT_WINDOW_HOURS}). Results are fully paginated "
+                 f"within each window, so this only affects request granularity, "
+                 f"not completeness.",
         )
 
     # ------------------------------------------------------------------ setup
@@ -312,20 +315,48 @@ class Command(BaseCommand):
 
     # ------------------------------------------------------------------ modes
 
+    # A live poll returns the cloud's last known values even when the meter is
+    # offline, stamped with the poll time. Stored as-is, a dead meter keeps
+    # writing identical rows and Device.is_active stays true for weeks.
+    FROZEN_KEYS = ("power_w", "current_a", "voltage_v")
+
+    def _is_stale(self, device, metrics):
+        """True if P, I and V equal the device's last stored sample exactly (live voltage moves by tenths)."""
+        if any(metrics.get(k) is None for k in self.FROZEN_KEYS):
+            return False
+        last = (Measurement.objects.filter(device=device, telemetry__has_key="power_w")
+                .order_by("-timestamp").values_list("telemetry", flat=True).first())
+        if not isinstance(last, dict):
+            return False
+        try:
+            return all(float(last.get(k)) == float(metrics[k]) for k in self.FROZEN_KEYS)
+        except (TypeError, ValueError):
+            return False
+
     def _poll_once(self, client, devices, dry_run):
         errors = []
         readings = client.read_many(list(devices), errors=errors)
 
-        rows = []
+        rows, stale = [], []
         for reading in readings:
             device = devices.get(reading.device_id)
             if device is None:
                 continue
-            rows.append(self._build_measurement(device, reading.timestamp, reading.metrics))
+            if self._is_stale(device, reading.metrics or {}):
+                stale.append(device.device_id)
+                continue
+            # The live snapshot repeats the last add_ele increment on every poll,
+            # and history already stores it at its real instant: keeping it here
+            # would count the same energy 2-4 times. `raw` still has it.
+            metrics = {k: v for k, v in (reading.metrics or {}).items() if k != "energy_added_kwh"}
+            rows.append(self._build_measurement(device, reading.timestamp, metrics))
 
         stored = self._store(rows, dry_run)
         for device_id, err in errors:
             self.stderr.write(self.style.WARNING(f"  read failed for {device_id}: {err}"))
+        if stale:
+            self.stderr.write(self.style.WARNING(
+                f"  {len(stale)} frozen reading(s) skipped (device probably offline): {', '.join(stale)}"))
 
         verb = "would store" if dry_run else "stored"
         style = self.style.WARNING if errors else self.style.SUCCESS
@@ -336,17 +367,15 @@ class Command(BaseCommand):
         return stored, len(errors)
 
     def _fetch_history(self, client, tuya_id, since, until, code_list, window):
-        """Fetch history in small windows, working around the request cap and throttling.
+        """Fetch history window by window, retrying windows that come back empty.
 
-        Returns (readings, stats). Two distinct hazards are handled:
-
-        * **The 100-row cap.** Each request returns at most HISTORY_PAGE_CAP rows
-          and the v1.0 fallback cannot paginate past it, so windows are kept
-          small and any that come back full are counted as possibly truncated.
-        * **Silent throttling.** An over-driven endpoint returns empty rather
-          than erroring. Every empty window is retried after a backoff; if the
-          retry finds data we were throttled, so the pacing is raised for the
-          remainder of the run.
+        Row count is bounded by the data, not the window: the client pages
+        through `next_row_key` until exhausted. The remaining hazard is silent
+        throttling — an over-driven endpoint returns an empty result rather
+        than an error, which is indistinguishable from "no data here". Every
+        empty window is therefore retried after a backoff, and if the retry
+        finds data we were being throttled, so pacing is raised for the rest of
+        the run.
         """
         from tuya_energy.errors import TuyaError
 
@@ -385,8 +414,6 @@ class Command(BaseCommand):
             else:
                 stats["empty"] += 1  # genuinely empty, or throttled beyond recovery
 
-            if len(batch) >= HISTORY_PAGE_CAP:
-                stats["capped"] += 1
             readings.extend(batch)
             start = end
 

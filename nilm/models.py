@@ -138,6 +138,13 @@ class Measurement(models.Model):
     def location(self):
         return self.device.location if self.device else None
 
+    @property
+    def measurement_type(self):
+        """'current' (Tuya instantaneous), 'energy_added' (Tuya add_ele tick), or 'current_3s' (DOMOBOI window)."""
+        if self.telemetry:
+            return 'energy_added' if 'current_a' not in self.telemetry else 'current'
+        return 'current_3s'
+
     def save(self, *args, **kwargs):
         if not self.timestamp:
             self.timestamp = self.start_time
@@ -194,6 +201,9 @@ class Event(models.Model):
         ('IRON', _('Iron')),
         ('LIGHTS', _('Lights')),
         ('TV', _('TV')),
+        ('HEATER', _('Heater')),
+        ('COOKTOP', _('Cooktop')),
+        ('WATER_HEATER', _('Water heater')),
     ]
     EVENT_CLASSES = [
         ('NORMAL', _('Normal')),
@@ -201,13 +211,23 @@ class Event(models.Model):
         ('ANORMAL', _('Anormal')),
         ('ALERT', _('Alert')),
     ]
+    SOURCES = [
+        ('EDGE', _('Edge device')),
+        ('AUTO', _('Automatic detection')),
+    ]
     location = models.ForeignKey(Location, on_delete=models.CASCADE, related_name='events')
     start_time = models.DateTimeField()
     end_time = models.DateTimeField()
     type = models.CharField(max_length=20, choices=APPLIANCE_TYPES)
     class_name = models.CharField(max_length=20, choices=EVENT_CLASSES)
     description = models.TextField(blank=True)
-    
+    # Detección automática (detect_events): de dónde sale, con qué dispositivo,
+    # la confianza del clasificador y el descriptor que se le envió.
+    source = models.CharField(max_length=10, choices=SOURCES, default='EDGE')
+    device = models.ForeignKey('Device', null=True, blank=True, on_delete=models.SET_NULL, related_name='events')
+    confidence = models.FloatField(null=True, blank=True)
+    features = models.JSONField(null=True, blank=True)
+
     def __str__(self):
         return f"{self.location.description} - {self.type}: {self.class_name}"
 
@@ -218,7 +238,48 @@ class Event(models.Model):
     
     class Meta:
         ordering = ['-start_time']
-        
+        constraints = [
+            # detect_events corre cada hora sobre ventanas solapadas: la misma
+            # sesión no se guarda dos veces.
+            models.UniqueConstraint(fields=['device', 'start_time'], condition=models.Q(source='AUTO'),
+                                    name='uniq_auto_event_device_start'),
+        ]
+
+
+class ClassifiedSession(models.Model):
+    """
+    Toda sesión ya enviada a FreeJev por detect_events, también las OTHER/NOISE
+    que no se guardan como Event: evita volver a pagar por ellas en la
+    siguiente ejecución horaria.
+    """
+    device = models.ForeignKey('Device', on_delete=models.CASCADE, related_name='classified_sessions')
+    start_time = models.DateTimeField()
+    label = models.CharField(max_length=20)
+    confidence = models.FloatField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['device', 'start_time'], name='uniq_classified_session')]
+
+
+class Appliance(models.Model):
+    """An appliance type present at a location (one row per type)."""
+    location = models.ForeignKey(Location, on_delete=models.CASCADE, related_name='appliances')
+    type = models.CharField(max_length=20, choices=Event.APPLIANCE_TYPES)
+    # Potencia conocida (W). Para LIGHTS activa la regla de luz de detect_events:
+    # los usos de ~power_w (±25 %) se guardan como LIGHTS sin pasar por FreeJev.
+    power_w = models.PositiveIntegerField(null=True, blank=True)
+
+    def __str__(self):
+        return f"{self.location.description} - {self.get_type_display()}"
+
+    class Meta:
+        ordering = ['type']
+        constraints = [
+            models.UniqueConstraint(fields=['location', 'type'], name='uniq_appliance_location_type'),
+        ]
+
+
 class Comment(models.Model):
     """Model for storing user comments about persons"""
     person = models.ForeignKey(Person, on_delete=models.CASCADE, related_name='comments')
@@ -286,3 +347,6 @@ def notify_alert_subscribers(sender, instance, created, **kwargs):
 
     threading.Thread(target=_send, daemon=True).start()
 
+
+# Registro de uso de la app (modelo, middleware y señales en nilm/usage.py)
+from .usage import UsageEvent  # noqa: E402,F401

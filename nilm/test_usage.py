@@ -142,3 +142,19 @@ class ReportTests(TestCase):
         UsageEvent.objects.filter(user=self.beto).update(timestamp=timezone.now() - timezone.timedelta(days=400))
         self.assertIn("1 eventos borrados", self._run("--purge", "365"))
         self.assertFalse(UsageEvent.objects.filter(user=self.beto).exists())
+
+
+class AdminUserListTests(TestCase):
+    def test_pwa_last_seen_comes_from_usage_events(self):
+        admin_user = User.objects.create_superuser("root", password="x")
+        ana = User.objects.create_user("ana", password="x")
+        UsageEvent.objects.create(user=ana, kind=K.INTERACTION, client="browser")
+        pwa = UsageEvent.objects.create(user=ana, kind=K.INTERACTION, client="pwa")
+        UsageEvent.objects.create(user=ana, kind=K.INTERACTION, client="browser")
+        self.client.force_login(admin_user)
+        r = self.client.get("/admin/auth/user/")
+        self.assertEqual(r.status_code, 200)
+        users = {u.username: u for u in r.context["cl"].result_list}
+        self.assertEqual((users["ana"].pwa_last_seen, users["root"].pwa_last_seen), (pwa.timestamp, None))
+        r = self.client.get("/admin/")
+        self.assertEqual((r.status_code, r.context["push_reach_pct"]), (200, None))

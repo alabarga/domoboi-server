@@ -220,14 +220,6 @@
       return arr;
     }
 
-    function getCsrf() {
-      // Try cookie first, fall back to hidden CSRF input (always present in nav forms)
-      var m = document.cookie.match(/csrftoken=([^;]+)/);
-      if (m) return m[1];
-      var el = document.querySelector('[name=csrfmiddlewaretoken]');
-      return el ? el.value : '';
-    }
-
     function updateBell(subscribed) {
       var btn = document.getElementById('notify-btn');
       var ico = document.getElementById('notify-icon');
@@ -244,13 +236,6 @@
       t.style.cssText = 'position:fixed;bottom:1.5rem;left:50%;transform:translateX(-50%);padding:.6rem 1.2rem;border-radius:999px;font-size:.85rem;font-weight:600;z-index:9999;background:var(--surface-raised);color:var(--text-primary);box-shadow:0 4px 20px rgba(0,0,0,.4);';
       document.body.appendChild(t);
       setTimeout(function() { t.remove(); }, 3000);
-    }
-
-    // Record installed-app usage once per app session (feeds UserProfile.pwa_last_seen)
-    var standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-    if (standalone && !sessionStorage.getItem('pwaPing')) {
-      fetch('{% url "nilm:pwa_ping" %}', {method: 'POST', headers: {'X-CSRFToken': getCsrf()}})
-        .then(function (r) { if (r.ok) sessionStorage.setItem('pwaPing', '1'); });
     }
 
     window.addEventListener('load', function () {
@@ -327,7 +312,8 @@
   <script>
   (function () {
     var first = false, lastTracked = 0;
-    var client = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) ? 'pwa' : 'browser';
+    // Uso como app instalada (iOS: navigator.standalone). Alimenta "Última vez como app" en el admin.
+    var client = ((window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true) ? 'pwa' : 'browser';
     function send(detail) {
       try {
         fetch('/nilm/api/usage/', {

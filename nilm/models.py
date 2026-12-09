@@ -71,8 +71,6 @@ class UserProfile(models.Model):
     """Model for extending user with location access"""
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profile')
     locations = models.ManyToManyField(Location, related_name='assigned_users')
-    # Última visita abriendo la web como app instalada (PWA, display-mode standalone).
-    pwa_last_seen = models.DateTimeField(null=True, blank=True)
 
     def __str__(self):
         return f"Profile for {self.user.username}"
@@ -230,7 +228,10 @@ class Event(models.Model):
     device = models.ForeignKey('Device', null=True, blank=True, on_delete=models.SET_NULL, related_name='events')
     confidence = models.FloatField(null=True, blank=True)
     features = models.JSONField(null=True, blank=True)
-    # Push de alertas: usuarios asignados al domicilio / de ellos, suscritos y enviado sin error.
+    # Push de alertas, en usuarios: asignados al domicilio / de ellos, con notificaciones activas /
+    # entregado en al menos uno de sus dispositivos. db_default para que el código anterior siga
+    # pudiendo crear eventos mientras se despliega.
+    push_targets = models.PositiveIntegerField(default=0, db_default=0)
     push_sent = models.PositiveIntegerField(default=0)
     push_received = models.PositiveIntegerField(default=0)
 
@@ -323,7 +324,7 @@ def notify_alert_subscribers(sender, instance, created, **kwargs):
     import threading
     from django.db import transaction
     try:
-        from webpush import send_user_notification
+        from webpush.utils import send_to_subscription
     except ImportError:
         return
 
@@ -331,33 +332,40 @@ def notify_alert_subscribers(sender, instance, created, **kwargs):
         locations=instance.location
     ).select_related('user')
 
-    # pywebpush JSON-encodes the payload string — pass a plain string so the
-    # browser receives one JSON layer that the SW can parse directly after unwrapping.
+    # Same double JSON encoding send_user_notification uses; the SW unwraps both layers.
     head = f'⚠️ {instance.get_type_display()}'
     body = instance.description or f'Actividad inusual en {instance.location.description}'
-    payload = json.dumps({
+    payload = json.dumps(json.dumps({
         'head': head,
         'body': body,
         'icon': '/static/images/icon-192.png',
         'url': f'/nilm/locations/{instance.location.pk}/',
-    })
+    }))
 
     def _send():
         import logging
         log = logging.getLogger(__name__)
-        sent = received = 0
+        targets = sent = received = 0
         for profile in profiles:
+            targets += 1
+            subs = [pi.subscription for pi in profile.user.webpush_info.select_related('subscription')]
+            if not subs:
+                continue
             sent += 1
-            if not profile.user.webpush_info.exists():
-                continue  # no subscription: send_user_notification would be a silent no-op
-            try:
-                send_user_notification(user=profile.user, payload=payload, ttl=3600)
+            # One subscription per browser/device: a stale one must not stop the rest.
+            # send_to_subscription returns None on 410 (expired, and webpush deletes it).
+            delivered = False
+            for sub in subs:
+                try:
+                    delivered = bool(send_to_subscription(sub, payload, ttl=3600)) or delivered
+                except Exception as exc:
+                    log.warning('Push failed for %s (subscription %s): %s', profile.user.username, sub.pk, exc)
+            if delivered:
                 received += 1
                 log.info('Push sent to %s', profile.user.username)
-            except Exception as exc:
-                log.warning('Push failed for %s: %s', profile.user.username, exc)
         # update() skips post_save, so this doesn't re-enter the signal
-        Event.objects.filter(pk=instance.pk).update(push_sent=sent, push_received=received)
+        Event.objects.filter(pk=instance.pk).update(
+            push_targets=targets, push_sent=sent, push_received=received)
 
     # After commit, so the thread sees (and can update) the event row
     transaction.on_commit(lambda: threading.Thread(target=_send, daemon=True).start())

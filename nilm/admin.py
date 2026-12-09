@@ -123,7 +123,7 @@ class UsageEventAdmin(ModelAdmin):
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.admin import GroupAdmin as BaseGroupAdmin
 from django.contrib.auth.models import User, Group
-from django.db.models import Count
+from django.db.models import Count, OuterRef, Subquery
 
 from unfold.forms import AdminPasswordChangeForm, UserChangeForm, UserCreationForm
 
@@ -149,16 +149,18 @@ class UserAdmin(BaseUserAdmin, ModelAdmin):
     list_display = ['username', 'email', 'is_staff', 'last_login', 'get_push_subscribed', 'get_pwa_last_seen']
 
     def get_queryset(self, request):
-        return super().get_queryset(request).select_related('profile').annotate(
-            push_subs=Count('webpush_info', distinct=True))
+        last_pwa = UsageEvent.objects.filter(user=OuterRef('pk'), client='pwa').order_by('-timestamp')
+        return super().get_queryset(request).annotate(
+            push_subs=Count('webpush_info', distinct=True),
+            pwa_last_seen=Subquery(last_pwa.values('timestamp')[:1]))
 
     @admin.display(boolean=True, description='Notificaciones', ordering='push_subs')
     def get_push_subscribed(self, obj):
         return obj.push_subs > 0
 
-    @admin.display(description='Última vez como app', ordering='profile__pwa_last_seen')
+    @admin.display(description='Última vez como app', ordering='pwa_last_seen')
     def get_pwa_last_seen(self, obj):
-        return getattr(getattr(obj, 'profile', None), 'pwa_last_seen', None)
+        return obj.pwa_last_seen
 
 
 @admin.register(Group)
@@ -220,15 +222,20 @@ class CustomAdminSite(UnfoldAdminSite):
             })
         device_map_json = json.dumps(device_map_data)
 
-        push = Event.objects.aggregate(sent=Sum('push_sent'), received=Sum('push_received'))
+        push = Event.objects.aggregate(
+            targets=Sum('push_targets'), sent=Sum('push_sent'), received=Sum('push_received'))
+        push_targets = push['targets'] or 0
         push_sent = push['sent'] or 0
         push_received = push['received'] or 0
 
         extra_context = extra_context or {}
         extra_context.update({
             'subscribed_users': User.objects.filter(webpush_info__isnull=False).distinct().count(),
+            'push_targets': push_targets,
             'push_sent': push_sent,
+            # Entregadas sobre los que tienen notificaciones activas / sobre todos los asignados
             'push_received_pct': round(100 * push_received / push_sent) if push_sent else None,
+            'push_reach_pct': round(100 * push_received / push_targets) if push_targets else None,
             'assigned_devices': assigned_devices,
             'active_devices_last_hour': active_devices_last_hour,
             'devices_active_7days': devices_active_7days,

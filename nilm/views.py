@@ -7,7 +7,6 @@ from django.views.generic import ListView, DetailView, UpdateView, CreateView, V
 from django.views.generic.edit import FormView
 from django.urls import reverse_lazy, reverse
 from django.contrib import messages
-from django.http import JsonResponse
 from django.db.models import Q, Count
 from django.core.paginator import Paginator
 from django.contrib.auth.models import User
@@ -177,14 +176,6 @@ class LocationAppliancesView(LoginRequiredMixin, View):
         Appliance.objects.bulk_create(
             [Appliance(location=location, type=t) for t in chosen], ignore_conflicts=True)
         return redirect('nilm:location_detail', pk=location.pk)
-
-
-@login_required
-def pwa_ping(request):
-    """Called from base.html when the page runs as an installed PWA."""
-    if request.method == 'POST':
-        UserProfile.objects.filter(user=request.user).update(pwa_last_seen=timezone.now())
-    return JsonResponse({'status': 'ok'})
 
 
 def service_worker(request):

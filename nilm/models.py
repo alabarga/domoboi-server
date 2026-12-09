@@ -347,3 +347,6 @@ def notify_alert_subscribers(sender, instance, created, **kwargs):
 
     threading.Thread(target=_send, daemon=True).start()
 
+
+# Registro de uso de la app (modelo, middleware y señales en nilm/usage.py)
+from .usage import UsageEvent  # noqa: E402,F401

@@ -2,7 +2,7 @@ from django.contrib import admin
 from unfold.admin import ModelAdmin, StackedInline
 from django.utils import timezone
 from datetime import timedelta
-from .models import Location, Person, UserProfile, Measurement, Event, Comment, Device, Appliance
+from .models import Location, Person, UserProfile, Measurement, Event, Comment, Device, Appliance, UsageEvent
 
 class ApplianceInline(admin.TabularInline):
     model = Appliance
@@ -101,6 +101,23 @@ class CommentAdmin(ModelAdmin):
     def get_message_preview(self, obj):
         return obj.message[:50] + '...' if len(obj.message) > 50 else obj.message
     get_message_preview.short_description = 'Message Preview'
+
+
+@admin.register(UsageEvent)
+class UsageEventAdmin(ModelAdmin):
+    """Registro de uso de la app (solo lectura). Resumen por usuario: manage.py usage_report."""
+    list_display = ['timestamp', 'user', 'kind', 'path', 'detail', 'client']
+    list_filter = ['kind', 'client', 'timestamp']
+    search_fields = ['user__username', 'path', 'detail']
+    date_hierarchy = 'timestamp'
+    ordering = ['-timestamp']
+    readonly_fields = ['user', 'timestamp', 'kind', 'path', 'view_name', 'detail', 'client', 'session']
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
 
 
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
@@ -212,3 +229,4 @@ admin.site.register(Device, DeviceAdmin)
 admin.site.register(Comment, CommentAdmin)
 admin.site.register(User, UserAdmin)
 admin.site.register(Group, GroupAdmin)
+admin.site.register(UsageEvent, UsageEventAdmin)

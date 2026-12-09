@@ -133,6 +133,11 @@ UNFOLD = {
                         "icon": "group",
                         "link": reverse_lazy("admin:auth_group_changelist"),
                     },
+                    {
+                        "title": _("Uso de la app"),
+                        "icon": "monitoring",
+                        "link": reverse_lazy("admin:nilm_usageevent_changelist"),
+                    },
                 ],
             },
             {
@@ -203,6 +208,7 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'nilm.usage.UsageMiddleware',  # registro de uso de la app
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]

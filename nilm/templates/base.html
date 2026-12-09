@@ -315,5 +315,39 @@
     });
   })();
   </script>
+{% if user.is_authenticated %}
+  <!-- Registro de uso: avisa al servidor de la primera interacción de cada página y de los clics marcados con data-track -->
+  <script>
+  (function () {
+    var first = false, lastTracked = 0;
+    var client = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) ? 'pwa' : 'browser';
+    function send(detail) {
+      try {
+        fetch('/nilm/api/usage/', {
+          method: 'POST', keepalive: true, credentials: 'same-origin',
+          headers: {'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}'},
+          body: JSON.stringify({path: location.pathname, detail: detail, client: client})
+        });
+      } catch (e) {}
+    }
+    // Solo identificadores, nunca el texto de pantalla: puede contener nombres de personas.
+    function label(el) {
+      if (el.dataset && el.dataset.track) return el.dataset.track;
+      if (el.id) return '#' + el.id;
+      var href = el.getAttribute && el.getAttribute('href');
+      return el.tagName.toLowerCase() + (href && href.charAt(0) === '/' ? ' ' + href.split('?')[0] : '');
+    }
+    document.addEventListener('click', function (e) {
+      var t = e.target.closest ? e.target.closest('a,button,[data-track],[role=button]') : null;
+      var now = Date.now();
+      if (t && t.dataset && t.dataset.track && now - lastTracked > 1000) { lastTracked = now; send(label(t)); }
+      else if (!first) { first = true; send(t ? label(t) : 'click'); }
+    }, true);
+    ['touchstart', 'scroll', 'keydown'].forEach(function (name) {
+      window.addEventListener(name, function () { if (!first) { first = true; send(name); } }, {once: true, passive: true});
+    });
+  })();
+  </script>
+{% endif %}
 </body>
 </html>

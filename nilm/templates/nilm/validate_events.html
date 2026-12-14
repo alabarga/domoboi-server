@@ -1,0 +1,153 @@
+{% extends "vertical.html" %}
+{% load i18n event_utils %}
+
+{% block title %}{% trans "Validar eventos" %} | DOMOBOI{% endblock %}
+{% block main_width %}max-w-3xl{% endblock %}
+
+{% block extra_css %}
+<style>
+  .vcard { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; }
+  .vbtn { border-radius: 10px; padding: .7rem 1rem; font-weight: 600; font-size: .9rem; cursor: pointer;
+          border: 1px solid var(--border); background: var(--surface); color: var(--text-primary); }
+  .vbtn-ok { background: #2f8f5b; border-color: #2f8f5b; color: #fff; }
+  .vbtn-noise { background: transparent; color: var(--danger); border-color: var(--danger); }
+  .vinput { background: var(--bg); color: var(--text-primary); border: 1px solid var(--border);
+            border-radius: 8px; padding: .45rem .6rem; font-size: .9rem; width: 100%; }
+  .vflash { border-radius: 10px; padding: .6rem .9rem; font-size: .85rem; margin-bottom: .75rem; }
+  .vflash.error { background: rgba(224,59,59,.14); color: var(--danger); }
+  .vflash.success { background: rgba(47,143,91,.16); color: #2f8f5b; }
+</style>
+{% endblock %}
+
+{% block page_content %}
+<div class="flex items-center justify-between mb-4 gap-3">
+  <div>
+    <h1 class="text-xl font-bold" style="color:var(--text-primary);">{% trans "Validar eventos" %}</h1>
+    <p class="text-xs" style="color:var(--text-muted);">
+      {{ done }} {% trans "revisados de" %} {{ total }} · {{ pending_count }} {% trans "pendientes con este filtro" %}
+    </p>
+  </div>
+</div>
+
+{% for m in messages %}<div class="vflash {{ m.tags }}">{{ m }}</div>{% endfor %}
+
+<form method="get" class="flex flex-wrap gap-2 mb-4">
+  <select name="location" class="vinput" style="width:auto" onchange="this.form.submit()">
+    <option value="">{% trans "Todos los domicilios" %}</option>
+    {% for l in locations %}<option value="{{ l.pk }}" {% if f_location == l.pk|stringformat:"s" %}selected{% endif %}>{{ l.description }}</option>{% endfor %}
+  </select>
+  <select name="source" class="vinput" style="width:auto" onchange="this.form.submit()">
+    <option value="">{% trans "Cualquier origen" %}</option>
+    {% for code, label in sources %}<option value="{{ code }}" {% if f_source == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+</form>
+
+{% if event %}
+<form method="post" action="{% url 'nilm:validate_event_save' event.pk %}" class="vcard p-4 sm:p-5" id="vform">
+  {% csrf_token %}
+  <input type="hidden" name="qs" value="{% if f_location %}location={{ f_location }}&{% endif %}{% if f_source %}source={{ f_source }}&{% endif %}{% if skip %}skip={{ skip }}{% endif %}">
+
+  <div class="flex items-center gap-4 mb-4">
+    <div class="w-14 h-14 rounded-xl flex items-center justify-center flex-shrink-0"
+         style="background:rgba(240,168,48,0.12);color:var(--accent);">
+      <span class="material-symbols-rounded" style="font-size:2rem;">{{ event.type|get_event_icon }}</span>
+    </div>
+    <div class="min-w-0">
+      <p class="font-bold text-lg leading-tight" style="color:var(--text-primary);">{{ event.get_type_display }}</p>
+      <p class="text-xs" style="color:var(--text-muted);">
+        {{ event.location.description }} · {{ event.get_source_display }}
+        {% if event.confidence is not None %} · {% trans "confianza" %} {% widthratio event.confidence 1 100 %}%{% endif %}
+      </p>
+      {% if event.description %}<p class="text-xs mt-1" style="color:var(--text-muted);">{{ event.description }}</p>{% endif %}
+    </div>
+  </div>
+
+  <!-- Potencia medida -->
+  <div class="mb-4" style="background:var(--bg);border:1px solid var(--border);border-radius:10px;">
+    <canvas id="chart" height="150" style="width:100%;display:block;"></canvas>
+    <p id="nochart" class="hidden text-xs p-3" style="color:var(--text-muted);">{% trans "No hay lecturas guardadas para este intervalo." %}</p>
+  </div>
+
+  <div class="grid grid-cols-2 gap-3 mb-4">
+    <label class="text-xs" style="color:var(--text-muted);">{% trans "Inicio" %}
+      <input type="datetime-local" name="start" value="{{ start_value }}" class="vinput mt-1"></label>
+    <label class="text-xs" style="color:var(--text-muted);">{% trans "Fin" %}
+      <input type="datetime-local" name="end" value="{{ end_value }}" class="vinput mt-1"></label>
+  </div>
+  <p class="text-xs mb-4" style="color:var(--text-muted);">{% trans "Duración clasificada" %}: {{ event.duration_minutes }} min</p>
+
+  <label class="text-xs block mb-4" style="color:var(--text-muted);">{% trans "Comentario (opcional)" %}
+    <input type="text" name="comment" maxlength="300" class="vinput mt-1"></label>
+
+  <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3">
+    <button type="submit" name="action" value="correct" class="vbtn vbtn-ok">✓ {% trans "Correcto" %}</button>
+    <button type="submit" name="action" value="noise" class="vbtn vbtn-noise">{% trans "Es ruido" %}</button>
+    <button type="submit" name="action" value="skip" formnovalidate class="vbtn">{% trans "Saltar" %}</button>
+  </div>
+
+  <div class="flex gap-2 items-center pt-3" style="border-top:1px solid var(--border);">
+    <select name="type" id="vtype" class="vinput">
+      <option value="">{% trans "Cambiar electrodoméstico…" %}</option>
+      {% for code, label in appliances %}{% if code != event.type %}<option value="{{ code }}">{{ label }}</option>{% endif %}{% endfor %}
+    </select>
+    <button type="submit" name="action" value="change" class="vbtn" style="white-space:nowrap;">{% trans "Guardar cambio" %}</button>
+  </div>
+  <input type="text" name="other_name" id="vother" maxlength="60" placeholder="{% trans '¿Qué electrodoméstico es?' %}"
+         class="vinput mt-2 hidden">
+</form>
+
+<script>
+document.getElementById('vtype').addEventListener('change', function () {
+  document.getElementById('vother').classList.toggle('hidden', this.value !== 'OTHER');
+});
+(function () {
+  var pts = {{ points_json|safe }}, span = {{ span_json|safe }};
+  var cv = document.getElementById('chart');
+  if (!pts.length) { cv.classList.add('hidden'); document.getElementById('nochart').classList.remove('hidden'); return; }
+  var dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = 150;
+  cv.width = W * dpr; cv.height = H * dpr;
+  var c = cv.getContext('2d'); c.scale(dpr, dpr);
+  var css = getComputedStyle(document.documentElement);
+  var accent = css.getPropertyValue('--accent').trim() || '#f0a830';
+  var muted = css.getPropertyValue('--text-muted').trim() || '#888';
+  var x0 = Math.min(pts[0][0], span[0]), x1 = Math.max(pts[pts.length-1][0], span[1]);
+  var ymax = Math.max.apply(null, pts.map(function (p) { return p[1]; })) * 1.1 || 1;
+  var L = 38, R = 8, T = 8, B = 20;
+  function X(t) { return L + (t - x0) / (x1 - x0 || 1) * (W - L - R); }
+  function Y(v) { return T + (1 - v / ymax) * (H - T - B); }
+  c.fillStyle = 'rgba(240,168,48,0.16)'; c.fillRect(X(span[0]), T, X(span[1]) - X(span[0]), H - T - B);
+  c.strokeStyle = accent; c.lineWidth = 1.5; c.beginPath();
+  pts.forEach(function (p, i) { i ? c.lineTo(X(p[0]), Y(p[1])) : c.moveTo(X(p[0]), Y(p[1])); });
+  c.stroke();
+  c.fillStyle = muted; c.font = '10px sans-serif';
+  c.fillText(Math.round(ymax) + ' W', 2, T + 8); c.fillText('0', 26, H - B);
+  function hm(t) { var d = new Date(t); return ('0'+d.getHours()).slice(-2) + ':' + ('0'+d.getMinutes()).slice(-2); }
+  c.fillText(hm(x0), L, H - 5); c.textAlign = 'right'; c.fillText(hm(x1), W - R, H - 5);
+})();
+</script>
+
+{% else %}
+<div class="vcard p-8 text-center">
+  <span class="material-symbols-rounded" style="font-size:2.5rem;color:var(--accent);">task_alt</span>
+  <p class="font-semibold mt-2" style="color:var(--text-primary);">{% trans "No quedan eventos por revisar con este filtro." %}</p>
+</div>
+{% endif %}
+
+{% if recent %}
+<h2 class="text-sm font-semibold mt-6 mb-2" style="color:var(--text-primary);">{% trans "Últimas revisiones" %}</h2>
+<div class="space-y-2">
+  {% for v in recent %}
+  <div class="vcard px-3 py-2 flex items-center gap-3 text-sm">
+    <span class="material-symbols-rounded" style="color:var(--accent);">{{ v.event.type|get_event_icon }}</span>
+    <span class="flex-1 min-w-0 truncate" style="color:var(--text-primary);">
+      {{ v.event.get_type_display }}{% if v.corrected_type %} → {{ v.corrected_label }}{% endif %}
+      <span class="text-xs" style="color:var(--text-muted);">· {{ v.get_status_display }} · {{ v.event.start_time|date:"d/m H:i" }}</span>
+    </span>
+    <form method="post" action="{% url 'nilm:validate_event_undo' v.event_id %}">{% csrf_token %}
+      <button class="text-xs underline cursor-pointer" style="color:var(--text-muted);background:none;border:0;">{% trans "Deshacer" %}</button>
+    </form>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

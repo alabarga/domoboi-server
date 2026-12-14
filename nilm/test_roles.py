@@ -31,7 +31,7 @@ class RolesTests(TestCase):
         self.client.force_login(self.staff('Despliegue'))
         for m in ('person', 'location', 'device'):
             self.assertEqual(self.client.get(reverse(f'admin:nilm_{m}_changelist')).status_code, 200, m)
-        for m in ('event', 'measurement', 'usageevent'):
+        for m in ('event', 'measurement', 'usageevent', 'eventvalidation'):
             self.assertEqual(self.client.get(reverse(f'admin:nilm_{m}_changelist')).status_code, 403, m)
         self.assertEqual(self.client.get(reverse('admin:auth_user_changelist')).status_code, 403)
         html = self.client.get(reverse('admin:index')).content.decode()
@@ -48,6 +48,7 @@ class RolesTests(TestCase):
         html = self.client.get(reverse('admin:index')).content.decode()
         self.assertIn(reverse('admin:nilm_event_changelist'), html)
         self.assertNotIn(reverse('admin:nilm_person_changelist'), html)
+        self.assertNotIn('/nilm/validar/', html)
 
     def test_read_only(self):
         self.client.force_login(self.staff('Despliegue'))
@@ -71,7 +72,7 @@ class ImportExportTests(TestCase):
         self.loc = Location.objects.create(description='Casa A', address='x', location='1,1')
 
     def test_pages_open(self):
-        for m in ('location', 'person', 'device', 'event'):
+        for m in ('location', 'person', 'device', 'event', 'eventvalidation'):
             for kind in ('import', 'export'):
                 r = self.client.get(reverse(f'admin:nilm_{m}_{kind}'))
                 self.assertEqual(r.status_code, 200, f'{m} {kind}')

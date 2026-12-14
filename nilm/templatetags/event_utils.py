@@ -18,6 +18,7 @@ def get_event_icon(event_type):
         'COOKTOP': 'cooking',
         'WATER_HEATER': 'water_heater',
         'BRASERO': 'local_fire_department',
+        'OTHER': 'more_horiz',
     }
     return icon_mapping.get(event_type, 'electrical_services')
 

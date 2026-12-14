@@ -1,0 +1,111 @@
+{% extends "vertical.html" %}
+{% load i18n event_utils %}
+
+{% block title %}{% trans "Registrar uso" %} | DOMOBOI{% endblock %}
+{% block main_width %}max-w-2xl{% endblock %}
+
+{% block extra_css %}
+<style>
+  .rtile { background: var(--surface); color: var(--text-muted); border: 2px solid var(--border);
+           transition: border-color .15s, color .15s, background .15s; }
+  .rtile:has(input:checked) { border-color: var(--accent); color: var(--accent); background: rgba(240,168,48,0.12); }
+  .rtile:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .rtile .material-symbols-rounded { font-size: 2rem; }
+  .ract { border: 2px solid var(--border); background: var(--surface); color: var(--text-primary); }
+  .ract:has(input:checked) { border-color: var(--accent); background: rgba(240,168,48,0.12); }
+  .rinput { background: var(--bg); color: var(--text-primary); border: 1px solid var(--border);
+            border-radius: 8px; padding: .5rem .6rem; font-size: .9rem; width: 100%; }
+  .vflash { border-radius: 10px; padding: .6rem .9rem; font-size: .85rem; margin-bottom: .75rem; }
+  .vflash.error { background: rgba(224,59,59,.14); color: var(--danger); }
+  .vflash.success { background: rgba(47,143,91,.16); color: #2f8f5b; }
+</style>
+{% endblock %}
+
+{% block page_content %}
+<h1 class="text-xl font-bold mb-1" style="color:var(--text-primary);">{% trans "Registrar uso" %}</h1>
+<p class="text-sm mb-4" style="color:var(--text-muted);">{% trans "Indica cuándo has encendido o apagado un electrodoméstico." %}</p>
+
+{% for m in messages %}<div class="vflash {{ m.tags }}">{{ m }}</div>{% endfor %}
+
+{% if not locations %}
+  <p class="text-sm" style="color:var(--text-muted);">{% trans "No tienes ningún domicilio asignado." %}</p>
+{% else %}
+<form method="post" class="pb-28 sm:pb-0">
+  {% csrf_token %}
+  {% if locations|length > 1 %}
+  <select name="location" class="rinput mb-4" onchange="location.href='?location='+this.value">
+    {% for l in locations %}<option value="{{ l.pk }}" {% if l.pk == location.pk %}selected{% endif %}>{{ l.description }}</option>{% endfor %}
+  </select>
+  {% else %}
+  <input type="hidden" name="location" value="{{ location.pk }}">
+  <p class="text-xs mb-3" style="color:var(--text-muted);">{{ location.description }}</p>
+  {% endif %}
+
+  <div class="grid grid-cols-3 sm:grid-cols-4 gap-2 mb-4">
+    {% for code, label in choices %}
+    <label class="rtile rounded-xl p-3 flex flex-col items-center justify-center gap-1 cursor-pointer select-none min-h-24">
+      <input type="radio" name="appliance" value="{{ code }}" class="sr-only" required>
+      <span class="material-symbols-rounded">{{ code|get_event_icon }}</span>
+      <span class="text-xs font-medium text-center" style="color:var(--text-primary);">{{ label }}</span>
+    </label>
+    {% endfor %}
+  </div>
+
+  <input type="text" name="other_name" id="other_name" maxlength="60" placeholder="{% trans '¿Qué electrodoméstico es?' %}"
+         class="rinput mb-4 hidden">
+
+  <label class="text-xs block mb-4" style="color:var(--text-muted);">{% trans "Hora (por defecto, ahora)" %}
+    <input type="datetime-local" name="when" value="{{ now_value }}" max="{{ now_value }}" class="rinput mt-1"></label>
+
+  <div class="fixed sm:static bottom-0 inset-x-0 p-4 sm:p-0 grid grid-cols-2 gap-3"
+       style="background:var(--bg);border-top:1px solid var(--border);">
+    <button type="submit" name="action" value="ON"
+            class="rounded-lg px-4 py-3 font-semibold text-sm cursor-pointer" style="background:#2f8f5b;color:#fff;">
+      {% trans "Lo he encendido" %}
+    </button>
+    <button type="submit" name="action" value="OFF"
+            class="rounded-lg px-4 py-3 font-semibold text-sm cursor-pointer"
+            style="background:var(--surface);color:var(--text-primary);border:2px solid var(--border);">
+      {% trans "Lo he apagado" %}
+    </button>
+  </div>
+</form>
+
+{% if recent %}
+<h2 class="text-sm font-semibold mt-6 mb-2" style="color:var(--text-primary);">{% trans "Últimos registros" %}</h2>
+<div class="space-y-2">
+  {% for e in recent %}
+  <div class="flex items-center gap-3 px-3 py-2 rounded-xl text-sm" style="background:var(--surface);border:1px solid var(--border);">
+    <span class="material-symbols-rounded" style="color:var(--accent);">{{ e.appliance|get_event_icon }}</span>
+    <span class="flex-1 min-w-0 truncate" style="color:var(--text-primary);">
+      {{ e.appliance_label }} · {{ e.get_action_display }}
+      <span class="text-xs" style="color:var(--text-muted);">{{ e.timestamp|date:"d/m H:i" }}</span>
+    </span>
+    {% if e.user_id == request.user.pk or request.user.is_superuser %}
+    <form method="post" action="{% url 'nilm:delete_user_event' e.pk %}">{% csrf_token %}
+      <button class="text-xs underline cursor-pointer" style="color:var(--text-muted);background:none;border:0;">{% trans "Borrar" %}</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}
+
+{% block extra_javascript %}
+<script>
+(function () {
+  var box = document.getElementById('other_name');
+  if (!box) return;
+  document.querySelectorAll('input[name=appliance]').forEach(function (r) {
+    r.addEventListener('change', function () {
+      var other = r.value === 'OTHER' && r.checked;
+      box.classList.toggle('hidden', !other);
+      box.required = other;
+      if (other) box.focus();
+    });
+  });
+})();
+</script>
+{% endblock %}

@@ -253,6 +253,81 @@ class Event(models.Model):
         ]
 
 
+# «Otro»: electrodoméstico que no está en la lista; el nombre libre va en other_name.
+OTHER_APPLIANCE = ('OTHER', _('Otro'))
+APPLIANCE_CHOICES_WITH_OTHER = Event.APPLIANCE_TYPES + [OTHER_APPLIANCE]
+
+
+class EventValidation(models.Model):
+    """
+    Revisión manual (admin) de un evento clasificado. El Event original no se toca:
+    aquí queda lo que decidió la persona que revisa, para comparar después con el clasificador.
+    """
+    STATUS = [
+        ('CORRECT', _('Correcto')),
+        ('CORRECTED', _('Corregido')),
+        ('NOISE', _('Ruido')),
+    ]
+    event = models.OneToOneField(Event, on_delete=models.CASCADE, related_name='validation')
+    status = models.CharField(max_length=10, choices=STATUS)
+    # Solo si status == CORRECTED (o si se ajusta la duración)
+    corrected_type = models.CharField(max_length=20, choices=APPLIANCE_CHOICES_WITH_OTHER, blank=True)
+    corrected_other_name = models.CharField(max_length=60, blank=True)
+    corrected_start = models.DateTimeField(null=True, blank=True)
+    corrected_end = models.DateTimeField(null=True, blank=True)
+    comment = models.TextField(blank=True)
+    validator = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL,
+                                  related_name='event_validations')
+    validated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-validated_at']
+
+    def __str__(self):
+        return f"{self.event_id}: {self.get_status_display()}"
+
+    @property
+    def final_type(self):
+        """Etiqueta final: None si es ruido; la corregida o, si no, la original."""
+        if self.status == 'NOISE':
+            return None
+        return self.corrected_type or self.event.type
+
+    @property
+    def corrected_label(self):
+        if self.corrected_type == 'OTHER':
+            return self.corrected_other_name or 'Otro'
+        return self.get_corrected_type_display()
+
+
+class UserEvent(models.Model):
+    """Aviso del usuario: «he encendido / apagado» un electrodoméstico (un registro por pulsación)."""
+    ACTIONS = [
+        ('ON', _('Encendido')),
+        ('OFF', _('Apagado')),
+    ]
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='appliance_events')
+    location = models.ForeignKey(Location, on_delete=models.CASCADE, related_name='user_events')
+    appliance = models.CharField(max_length=20, choices=APPLIANCE_CHOICES_WITH_OTHER)
+    other_name = models.CharField(max_length=60, blank=True)
+    action = models.CharField(max_length=3, choices=ACTIONS)
+    timestamp = models.DateTimeField(help_text=_('Momento real en que se encendió/apagó'))
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-timestamp']
+        indexes = [models.Index(fields=['location', '-timestamp'], name='userevent_loc_ts_idx')]
+
+    @property
+    def appliance_label(self):
+        if self.appliance == 'OTHER':
+            return self.other_name or 'Otro'
+        return self.get_appliance_display()
+
+    def __str__(self):
+        return f"{self.location_id} {self.appliance} {self.action} {self.timestamp:%Y-%m-%d %H:%M}"
+
+
 class ClassifiedSession(models.Model):
     """
     Toda sesión ya enviada a Gemini por detect_events, también las OTHER/NOISE

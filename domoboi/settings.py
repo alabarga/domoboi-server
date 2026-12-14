@@ -90,44 +90,43 @@ UNFOLD = {
             {
                 "title": _("Despliegue"),
                 "icon": "sports_motorsports",
-                #"active": "formula.utils.driver_list_link_callback",
                 "items": [
                     {
                         "title": _("Personas"),
                         "icon": "frame_person",
                         "link": reverse_lazy("admin:nilm_person_changelist"),
-                        # "active": "formula.utils.driver_list_link_callback",
+                        "permission": "nilm.roles.can_view_person",
                     },
                     {
                         "title": _("Domicilios"),
                         "icon": "home",
                         "link": reverse_lazy("admin:nilm_location_changelist"),
+                        "permission": "nilm.roles.can_view_location",
                     },
                     {
                         "title": _("Dispositivos"),
                         "icon": "home",
                         "link": reverse_lazy("admin:nilm_device_changelist"),
+                        "permission": "nilm.roles.can_view_device",
                     },
-                   
                 ],
             },
             {
                 "title": _("Seguimiento"),
                 "icon": "sports_motorsports",
-                #"active": "formula.utils.driver_list_link_callback",
                 "items": [
-
                     {
                         "title": _("Datos"),
                         "icon": "bar_chart",
                         "link": reverse_lazy("admin:nilm_measurement_changelist"),
+                        "permission": "nilm.roles.can_view_measurement",
                     },
                     {
                         "title": _("Eventos"),
                         "icon": "event_available",
                         "link": reverse_lazy("admin:nilm_event_changelist"),
+                        "permission": "nilm.roles.can_view_event",
                     },
-                   
                 ],
             },
             {
@@ -138,16 +137,19 @@ UNFOLD = {
                         "title": _("Users"),
                         "icon": "account_circle",
                         "link": reverse_lazy("admin:auth_user_changelist"),
+                        "permission": "nilm.roles.can_view_user",
                     },
                     {
                         "title": _("Groups"),
                         "icon": "group",
                         "link": reverse_lazy("admin:auth_group_changelist"),
+                        "permission": "nilm.roles.can_view_group",
                     },
                     {
                         "title": _("Uso de la app"),
                         "icon": "monitoring",
                         "link": reverse_lazy("admin:nilm_usageevent_changelist"),
+                        "permission": "nilm.roles.can_view_usage",
                     },
                 ],
             },
@@ -159,6 +161,7 @@ UNFOLD = {
                         "title": _("API Docs"),
                         "icon": "article",
                         "link": "/nilm/api/docs/",
+                        "permission": "nilm.roles.is_superuser",
                     },
                 ],
             },
@@ -171,7 +174,7 @@ INSTALLED_APPS = [
     "unfold.contrib.filters",  # optional, if special filters are needed
     "unfold.contrib.forms",  # optional, if special form elements are needed
     "unfold.contrib.inlines",  # optional, if special inlines are needed
-    #"unfold.contrib.import_export",  # optional, if django-import-export package is used
+    "unfold.contrib.import_export",  # django-import-export (importar/exportar en el admin)
     #"unfold.contrib.guardian",  # optional, if django-guardian package is used
     #"unfold.contrib.simple_history",  # optional, if django-simple-history package is used
     "unfold.contrib.location_field",  # optional, if django-location-field package is used
@@ -186,6 +189,7 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'django.contrib.humanize',
     'django_extensions',
+    'import_export',
     'location_field',
     'rest_framework',
     'drf_spectacular',

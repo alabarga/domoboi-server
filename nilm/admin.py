@@ -2,7 +2,22 @@ from django.contrib import admin
 from unfold.admin import ModelAdmin, StackedInline
 from django.utils import timezone
 from datetime import timedelta
+from import_export.admin import ImportExportModelAdmin
+from unfold.contrib.import_export.forms import ExportForm, ImportForm
 from .models import Location, Person, UserProfile, Measurement, Event, Comment, Device, Appliance, UsageEvent
+
+
+class ImportExportAdmin(ModelAdmin, ImportExportModelAdmin):
+    """ModelAdmin de Unfold con importar/exportar (django-import-export)."""
+    import_form_class = ImportForm
+    export_form_class = ExportForm
+
+    def has_import_permission(self, request):
+        # Importar crea o modifica filas: solo con permiso de añadir y cambiar (los roles de
+        # solo lectura pueden exportar lo que ven, pero no importar).
+        opts = self.model._meta
+        return (request.user.has_perm(f'{opts.app_label}.add_{opts.model_name}')
+                and request.user.has_perm(f'{opts.app_label}.change_{opts.model_name}'))
 
 class ApplianceInline(admin.TabularInline):
     model = Appliance
@@ -10,7 +25,7 @@ class ApplianceInline(admin.TabularInline):
 
 
 @admin.register(Location)
-class LocationAdmin(ModelAdmin):
+class LocationAdmin(ImportExportAdmin):
     list_display = ['description', 'address', 'location', 'get_device_models']
     list_filter = ['description']
     search_fields = ['description', 'address']
@@ -26,7 +41,7 @@ class LocationAdmin(ModelAdmin):
     get_device_models.short_description = 'Dispositivos'
 
 @admin.register(Person)
-class PersonAdmin(ModelAdmin):
+class PersonAdmin(ImportExportAdmin):
     list_display = ['name', 'age', 'gender', 'location', 'description']
     list_filter = ['gender', 'location', 'age']
     search_fields = ['name', 'description']
@@ -63,7 +78,7 @@ class MeasurementAdmin(ModelAdmin):
     get_device_type.admin_order_field = 'device__device_type'
 
 @admin.register(Event)
-class EventAdmin(ModelAdmin):
+class EventAdmin(ImportExportAdmin):
     list_display = ['location', 'type', 'class_name', 'start_time', 'end_time', 'source', 'confidence']
     list_filter = ['source', 'type', 'location', 'start_time']
     search_fields = ['location__description', 'class_name', 'description']
@@ -72,7 +87,7 @@ class EventAdmin(ModelAdmin):
     date_hierarchy = 'start_time'
 
 @admin.register(Device)
-class DeviceAdmin(ModelAdmin):
+class DeviceAdmin(ImportExportAdmin):
     list_display = ['device_id', 'model', 'device_type', 'location', 'get_is_active', 'get_last_active']
     list_filter = ['model', 'location']
     search_fields = ['device_id', 'model', 'location__description']

@@ -44,3 +44,4 @@ django-extensions==4.1
 # HTTP client. Previously undeclared — scripts/tuya_daemon.py imports it and it
 # was only present transitively via django-webpush -> pywebpush.
 requests>=2.31
+django-import-export==4.4.7

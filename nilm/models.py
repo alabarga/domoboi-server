@@ -320,6 +320,8 @@ def notify_alert_subscribers(sender, instance, created, **kwargs):
     """Send push notification to location subscribers when an ALERT event is created."""
     if not created or instance.class_name != 'ALERT' or not instance.location:
         return
+    if getattr(instance, 'skip_push', False):  # p. ej. importación de histórico desde el admin
+        return
     import json
     import threading
     from django.db import transaction

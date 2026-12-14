@@ -30,7 +30,15 @@
              class="px-3 py-1.5 rounded-md text-sm font-medium text-gray-600 hover:bg-gray-100 hover:text-violet-700 transition-colors flex items-center gap-1">
             <i class="ri-map-2-line"></i> {% trans "Mapa" %}
           </a>
+          <a href="{% url 'nilm:register_appliance' %}"
+             class="px-3 py-1.5 rounded-md text-sm font-medium text-gray-600 hover:bg-gray-100 hover:text-violet-700 transition-colors flex items-center gap-1">
+            <i class="ri-toggle-line"></i> {% trans "Registrar uso" %}
+          </a>
           {% if user.is_superuser %}
+          <a href="{% url 'nilm:validate_events' %}"
+             class="px-3 py-1.5 rounded-md text-sm font-medium text-gray-600 hover:bg-gray-100 hover:text-violet-700 transition-colors flex items-center gap-1">
+            <i class="ri-checkbox-circle-line"></i> {% trans "Validar" %}
+          </a>
           <a href="{% url 'admin:index' %}"
              class="px-3 py-1.5 rounded-md text-sm font-medium text-gray-600 hover:bg-gray-100 hover:text-violet-700 transition-colors flex items-center gap-1">
             <i class="ri-settings-3-line"></i> {% trans "Admin" %}
@@ -109,7 +117,15 @@
          class="flex items-center gap-2 px-3 py-2 rounded-md text-sm text-gray-700 hover:bg-violet-50 hover:text-violet-700">
         <i class="ri-map-2-line"></i> {% trans "Mapa" %}
       </a>
+      <a href="{% url 'nilm:register_appliance' %}"
+         class="flex items-center gap-2 px-3 py-2 rounded-md text-sm text-gray-700 hover:bg-violet-50 hover:text-violet-700">
+        <i class="ri-toggle-line"></i> {% trans "Registrar uso" %}
+      </a>
       {% if user.is_superuser %}
+      <a href="{% url 'nilm:validate_events' %}"
+         class="flex items-center gap-2 px-3 py-2 rounded-md text-sm text-gray-700 hover:bg-violet-50 hover:text-violet-700">
+        <i class="ri-checkbox-circle-line"></i> {% trans "Validar eventos" %}
+      </a>
       <a href="{% url 'admin:index' %}"
          class="flex items-center gap-2 px-3 py-2 rounded-md text-sm text-gray-700 hover:bg-violet-50 hover:text-violet-700">
         <i class="ri-settings-3-line"></i> {% trans "Admin" %}

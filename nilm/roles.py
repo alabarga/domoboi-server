@@ -52,6 +52,14 @@ def can_view_event(request):
     return _can(request, 'event')
 
 
+def can_view_eventvalidation(request):
+    return _can(request, 'eventvalidation')
+
+
+def can_view_userevent(request):
+    return _can(request, 'userevent')
+
+
 def can_view_usage(request):
     return _can(request, 'usageevent')
 

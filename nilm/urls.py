@@ -1,6 +1,6 @@
 from django.urls import path
 from django.views.generic import TemplateView
-from . import views, usage
+from . import views, usage, views_tracking
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView, SpectacularRedocView
 
 app_name = 'nilm'
@@ -40,6 +40,13 @@ urlpatterns = [
 
     # Events API
     path('events/load-more/', views.EventLoadMoreView.as_view(), name='event_load_more'),
+
+    # Validación de eventos (admin) y registro de encendido/apagado (usuario)
+    path('validar/', views_tracking.validate_events, name='validate_events'),
+    path('validar/<int:pk>/', views_tracking.validate_event_save, name='validate_event_save'),
+    path('validar/<int:pk>/deshacer/', views_tracking.validate_event_undo, name='validate_event_undo'),
+    path('registrar/', views_tracking.register_appliance, name='register_appliance'),
+    path('registrar/<int:pk>/borrar/', views_tracking.delete_user_event, name='delete_user_event'),
 
     # Registro de uso: aviso de interacción desde el navegador (nilm/usage.py)
     path('api/usage/', usage.record_interaction, name='api_usage'),

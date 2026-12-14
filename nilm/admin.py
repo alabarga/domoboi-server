@@ -5,7 +5,8 @@ from datetime import timedelta
 from import_export import resources
 from import_export.admin import ImportExportModelAdmin
 from unfold.contrib.import_export.forms import ExportForm, ImportForm
-from .models import Location, Person, UserProfile, Measurement, Event, Comment, Device, Appliance, UsageEvent
+from .models import (Location, Person, UserProfile, Measurement, Event, Comment, Device, Appliance,
+                     UsageEvent, EventValidation, UserEvent)
 
 
 class ImportExportAdmin(ModelAdmin, ImportExportModelAdmin):
@@ -138,6 +139,34 @@ class UsageEventAdmin(ModelAdmin):
     date_hierarchy = 'timestamp'
     ordering = ['-timestamp']
     readonly_fields = ['user', 'timestamp', 'kind', 'path', 'view_name', 'detail', 'client', 'session']
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(EventValidation)
+class EventValidationAdmin(ImportExportAdmin):
+    """Revisiones manuales de eventos. Se rellenan desde /nilm/validar/."""
+    list_display = ['event', 'status', 'corrected_type', 'corrected_other_name', 'validator', 'validated_at']
+    list_filter = ['status', 'corrected_type', 'validated_at']
+    search_fields = ['event__location__description', 'comment', 'validator__username']
+    raw_id_fields = ['event', 'validator']
+    date_hierarchy = 'validated_at'
+    ordering = ['-validated_at']
+
+
+@admin.register(UserEvent)
+class UserEventAdmin(ModelAdmin):
+    """Encendidos/apagados que registran los usuarios desde /nilm/registrar/ (solo lectura)."""
+    list_display = ['timestamp', 'location', 'appliance', 'other_name', 'action', 'user']
+    list_filter = ['action', 'appliance', 'location']
+    search_fields = ['location__description', 'user__username']
+    date_hierarchy = 'timestamp'
+    ordering = ['-timestamp']
+    readonly_fields = ['user', 'location', 'appliance', 'other_name', 'action', 'timestamp', 'created_at']
 
     def has_add_permission(self, request):
         return False
@@ -284,3 +313,5 @@ admin.site.register(Comment, CommentAdmin)
 admin.site.register(User, UserAdmin)
 admin.site.register(Group, GroupAdmin)
 admin.site.register(UsageEvent, UsageEventAdmin)
+admin.site.register(EventValidation, EventValidationAdmin)
+admin.site.register(UserEvent, UserEventAdmin)

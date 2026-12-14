@@ -127,6 +127,24 @@ UNFOLD = {
                         "link": reverse_lazy("admin:nilm_event_changelist"),
                         "permission": "nilm.roles.can_view_event",
                     },
+                    {
+                        "title": _("Validar eventos"),
+                        "icon": "fact_check",
+                        "link": "/nilm/validar/",
+                        "permission": "nilm.roles.is_superuser",
+                    },
+                    {
+                        "title": _("Validaciones"),
+                        "icon": "rule",
+                        "link": reverse_lazy("admin:nilm_eventvalidation_changelist"),
+                        "permission": "nilm.roles.can_view_eventvalidation",
+                    },
+                    {
+                        "title": _("Encendidos/apagados"),
+                        "icon": "toggle_on",
+                        "link": reverse_lazy("admin:nilm_userevent_changelist"),
+                        "permission": "nilm.roles.can_view_userevent",
+                    },
                 ],
             },
             {

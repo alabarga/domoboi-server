@@ -52,7 +52,8 @@ class RolesTests(TestCase):
     def test_read_only(self):
         self.client.force_login(self.staff('Despliegue'))
         self.assertEqual(self.client.get(reverse('admin:nilm_person_add')).status_code, 403)
-        # sin permiso de importar: ni exportar ni importar
+        # solo lectura: puede exportar lo que ve, pero no importar
+        self.assertEqual(self.client.get(reverse('admin:nilm_person_export')).status_code, 200)
         self.assertEqual(self.client.get(reverse('admin:nilm_person_import')).status_code, 403)
 
     def test_groups_not_overwritten_on_next_migrate(self):
@@ -93,3 +94,14 @@ class ImportExportTests(TestCase):
             'import_file': SimpleUploadedFile('l.csv', csv.encode()), 'format': '0'})
         self.assertEqual(r.status_code, 200, r.content[:300])
         self.assertContains(r, 'Casa B')
+
+    def test_import_alert_event_sends_no_push(self):
+        import tablib
+        from .admin import EventResource
+        data = tablib.Dataset(headers=['id', 'location', 'start_time', 'end_time', 'type', 'class_name'])
+        data.append(['', self.loc.pk, '2026-12-01 10:00:00', '2026-12-01 10:05:00', 'OVEN', 'ALERT'])
+        with self.captureOnCommitCallbacks() as callbacks:
+            result = EventResource().import_data(data, dry_run=False)
+        self.assertFalse(result.has_errors() or result.has_validation_errors())
+        self.assertEqual(Event.objects.filter(class_name='ALERT').count(), 1)
+        self.assertEqual(callbacks, [])  # sin envío de push programado

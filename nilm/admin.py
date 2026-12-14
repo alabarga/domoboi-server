@@ -2,6 +2,7 @@ from django.contrib import admin
 from unfold.admin import ModelAdmin, StackedInline
 from django.utils import timezone
 from datetime import timedelta
+from import_export import resources
 from import_export.admin import ImportExportModelAdmin
 from unfold.contrib.import_export.forms import ExportForm, ImportForm
 from .models import Location, Person, UserProfile, Measurement, Event, Comment, Device, Appliance, UsageEvent
@@ -77,8 +78,18 @@ class MeasurementAdmin(ModelAdmin):
     get_device_type.short_description = 'Tipo'
     get_device_type.admin_order_field = 'device__device_type'
 
+class EventResource(resources.ModelResource):
+    class Meta:
+        model = Event
+
+    def before_save_instance(self, instance, row, **kwargs):
+        # Importar carga histórico: no avisar por push como si fueran alertas nuevas.
+        instance.skip_push = True
+
+
 @admin.register(Event)
 class EventAdmin(ImportExportAdmin):
+    resource_classes = [EventResource]
     list_display = ['location', 'type', 'class_name', 'start_time', 'end_time', 'source', 'confidence']
     list_filter = ['source', 'type', 'location', 'start_time']
     search_fields = ['location__description', 'class_name', 'description']

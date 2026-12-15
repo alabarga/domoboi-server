@@ -62,7 +62,7 @@ class UserProfileAdmin(ModelAdmin):
     get_locations_count.short_description = 'Assigned Locations'
 
 @admin.register(Measurement)
-class MeasurementAdmin(ModelAdmin):
+class MeasurementAdmin(ImportExportAdmin):
     list_display = ['device', 'get_device_type', 'get_location', 'timestamp', 'value']
     list_filter = ['device__device_type', 'device__location', 'timestamp']
     search_fields = ['device__device_id', 'device__location__description', 'telemetry']

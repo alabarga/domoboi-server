@@ -163,3 +163,60 @@ class RegisterApplianceTests(TestCase):
         self.client.post(reverse('nilm:delete_user_event', args=[e.pk]))
         self.assertFalse(UserEvent.objects.filter(pk=e.pk).exists())
 
+
+class ValidateFromLocationListTests(TestCase):
+    def setUp(self):
+        self.loc = Location.objects.create(description='Casa A', address='x', location='1,1')
+        self.admin = User.objects.create_superuser('adm', 'a@a.es', 'pw')
+        self.user = User.objects.create_user('usr', password='pw')
+        self.user.profile.locations.add(self.loc)
+        self.ev = make_event(self.loc, start=timezone.now() - datetime.timedelta(hours=2))
+        self.day = timezone.localtime(self.ev.start_time).date().isoformat()
+        self.list_url = f"{reverse('nilm:location_detail', args=[self.loc.pk])}?date={self.day}"
+        self.card_url = reverse('nilm:validate_event', args=[self.ev.pk])
+
+    def test_admin_sees_link_user_does_not(self):
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get(self.list_url), self.card_url)
+        self.client.force_login(self.user)
+        self.assertNotContains(self.client.get(self.list_url), self.card_url)
+
+    def test_card_for_one_event_admin_only(self):
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.get(self.card_url).status_code, 302)
+        self.client.force_login(self.admin)
+        r = self.client.get(self.card_url)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.context['event'], self.ev)
+        self.assertEqual(r.context['back_url'], self.list_url)
+        self.assertContains(r, 'name="next"')
+
+    def test_save_returns_to_day_list_and_marks_event(self):
+        self.client.force_login(self.admin)
+        r = self.client.post(reverse('nilm:validate_event_save', args=[self.ev.pk]),
+                             {'action': 'change', 'type': 'MICROWAVE', 'next': self.list_url})
+        self.assertRedirects(r, self.list_url, fetch_redirect_response=False)
+        page = self.client.get(self.list_url).content.decode()
+        self.assertIn('→', page)  # corrección visible junto al check
+        self.assertIn('ri-checkbox-circle-fill', page)
+        # el usuario normal no ve la marca
+        self.client.force_login(self.user)
+        self.assertNotIn('ri-checkbox-circle-fill', self.client.get(self.list_url).content.decode())
+
+    def test_unsafe_next_is_ignored(self):
+        self.client.force_login(self.admin)
+        r = self.client.post(reverse('nilm:validate_event_save', args=[self.ev.pk]),
+                             {'action': 'correct', 'next': 'https://evil.example/x'})
+        self.assertEqual(r['Location'], reverse('nilm:validate_events'))
+
+    def test_error_stays_on_the_card(self):
+        self.client.force_login(self.admin)
+        r = self.client.post(reverse('nilm:validate_event_save', args=[self.ev.pk]),
+                             {'action': 'change', 'type': 'KETTLE', 'next': self.list_url})
+        self.assertRedirects(r, self.card_url, fetch_redirect_response=False)
+        self.assertFalse(EventValidation.objects.exists())
+
+    def test_menu_no_longer_links_the_queue(self):
+        self.client.force_login(self.admin)
+        html = self.client.get(self.list_url).content.decode()
+        self.assertNotIn(f'href="{reverse("nilm:validate_events")}"', html)

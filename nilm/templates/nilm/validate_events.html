@@ -21,16 +21,28 @@
 
 {% block page_content %}
 <div class="flex items-center justify-between mb-4 gap-3">
+  {% if single %}
+  <div class="flex items-center gap-3 min-w-0">
+    <a href="{{ back_url }}" class="p-2 rounded-lg" style="color:var(--text-muted);" aria-label="{% trans 'Volver' %}">
+      <i class="ri-arrow-left-line text-lg"></i></a>
+    <div class="min-w-0">
+      <h1 class="text-xl font-bold" style="color:var(--text-primary);">{% trans "Validar evento" %}</h1>
+      <p class="text-xs truncate" style="color:var(--text-muted);">{{ event.location.description }}</p>
+    </div>
+  </div>
+  {% else %}
   <div>
     <h1 class="text-xl font-bold" style="color:var(--text-primary);">{% trans "Validar eventos" %}</h1>
     <p class="text-xs" style="color:var(--text-muted);">
       {{ done }} {% trans "revisados de" %} {{ total }} · {{ pending_count }} {% trans "pendientes con este filtro" %}
     </p>
   </div>
+  {% endif %}
 </div>
 
 {% for m in messages %}<div class="vflash {{ m.tags }}">{{ m }}</div>{% endfor %}
 
+{% if not single %}
 <form method="get" class="flex flex-wrap gap-2 mb-4">
   <select name="location" class="vinput" style="width:auto" onchange="this.form.submit()">
     <option value="">{% trans "Todos los domicilios" %}</option>
@@ -41,10 +53,18 @@
     {% for code, label in sources %}<option value="{{ code }}" {% if f_source == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
   </select>
 </form>
+{% endif %}
 
 {% if event %}
 <form method="post" action="{% url 'nilm:validate_event_save' event.pk %}" class="vcard p-4 sm:p-5" id="vform">
   {% csrf_token %}
+  {% if single %}<input type="hidden" name="next" value="{{ back_url }}">{% endif %}
+  {% if single and event.validation %}
+  <p class="text-xs mb-3 px-3 py-2 rounded-lg" style="background:rgba(47,143,91,.16);color:#2f8f5b;">
+    {% trans "Ya validado" %}: {{ event.validation.get_status_display }}{% if event.validation.corrected_type %} → {{ event.validation.corrected_label }}{% endif %}.
+    {% trans "Si guardas de nuevo, se sustituye." %}
+  </p>
+  {% endif %}
   <input type="hidden" name="qs" value="{% if f_location %}location={{ f_location }}&{% endif %}{% if f_source %}source={{ f_source }}&{% endif %}{% if skip %}skip={{ skip }}{% endif %}">
 
   <div class="flex items-center gap-4 mb-4">
@@ -81,8 +101,9 @@
 
   <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3">
     <button type="submit" name="action" value="correct" class="vbtn vbtn-ok">✓ {% trans "Correcto" %}</button>
-    <button type="submit" name="action" value="noise" class="vbtn vbtn-noise">{% trans "Es ruido" %}</button>
-    <button type="submit" name="action" value="skip" formnovalidate class="vbtn">{% trans "Saltar" %}</button>
+    <button type="submit" name="action" value="noise" class="vbtn vbtn-noise">{% trans "No hubo evento" %}</button>
+    {% if single %}<a href="{{ back_url }}" class="vbtn text-center">{% trans "Volver" %}</a>
+    {% else %}<button type="submit" name="action" value="skip" formnovalidate class="vbtn">{% trans "Saltar" %}</button>{% endif %}
   </div>
 
   <div class="flex gap-2 items-center pt-3" style="border-top:1px solid var(--border);">

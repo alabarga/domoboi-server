@@ -266,7 +266,7 @@ class EventValidation(models.Model):
     STATUS = [
         ('CORRECT', _('Correcto')),
         ('CORRECTED', _('Corregido')),
-        ('NOISE', _('Ruido')),
+        ('NOISE', _('No hubo evento')),
     ]
     event = models.OneToOneField(Event, on_delete=models.CASCADE, related_name='validation')
     status = models.CharField(max_length=10, choices=STATUS)
@@ -288,7 +288,7 @@ class EventValidation(models.Model):
 
     @property
     def final_type(self):
-        """Etiqueta final: None si es ruido; la corregida o, si no, la original."""
+        """Etiqueta final: None si no hubo evento (ruido); la corregida o, si no, la original."""
         if self.status == 'NOISE':
             return None
         return self.corrected_type or self.event.type

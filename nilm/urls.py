@@ -43,6 +43,7 @@ urlpatterns = [
 
     # Validación de eventos (admin) y registro de encendido/apagado (usuario)
     path('validar/', views_tracking.validate_events, name='validate_events'),
+    path('validar/evento/<int:pk>/', views_tracking.validate_event, name='validate_event'),
     path('validar/<int:pk>/', views_tracking.validate_event_save, name='validate_event_save'),
     path('validar/<int:pk>/deshacer/', views_tracking.validate_event_undo, name='validate_event_undo'),
     path('registrar/', views_tracking.register_appliance, name='register_appliance'),

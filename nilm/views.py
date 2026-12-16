@@ -95,7 +95,8 @@ class LocationDetailView(LoginRequiredMixin, DetailView):
         except ValueError:
             selected_date = timezone.localdate()
 
-        events_qs = self.object.events.filter(start_time__date=selected_date).order_by('-start_time')
+        events_qs = (self.object.events.filter(start_time__date=selected_date)
+                     .select_related('validation').order_by('-start_time'))
         paginator = Paginator(events_qs, 10)
         context['recent_events'] = paginator.get_page(1)
         context['has_next_events'] = paginator.num_pages > 1
@@ -489,7 +490,7 @@ class EventLoadMoreView(LoginRequiredMixin, ListView):
                 base_qs = base_qs.filter(start_time__date=self._selected_date)
             except ValueError:
                 pass
-        return base_qs.order_by('-start_time')
+        return base_qs.select_related('validation').order_by('-start_time')
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)

@@ -2,6 +2,7 @@
 
 {% for event in recent_events %}
 {% with cn=event.class_name|lower %}
+{% if request.user.is_superuser %}<a href="{% url 'nilm:validate_event' event.pk %}" class="block" title="{% trans 'Validar este evento' %}">{% endif %}
 <div class="event-card {% if cn == 'alert' %}event-card-danger{% elif cn == 'anormal' or cn == 'unexpected' %}event-card-warm{% else %}event-card-gray{% endif %}
   flex items-center gap-4 px-4 py-3"
   style="background: var(--surface);">
@@ -27,6 +28,14 @@
     {% if event.source == 'AUTO' and event.description %}
     <p class="text-xs truncate mt-0.5" style="color:var(--text-muted);">{{ event.description }}</p>
     {% endif %}
+    {% if request.user.is_superuser and event.validation %}
+    <p class="text-xs font-medium mt-0.5 flex items-center gap-1" style="color:#2f8f5b;">
+      <i class="ri-checkbox-circle-fill"></i>
+      {% if event.validation.status == 'NOISE' %}{% trans "No hubo evento" %}
+      {% elif event.validation.corrected_type %}→ {{ event.validation.corrected_label }}
+      {% else %}{% trans "Validado" %}{% endif %}
+    </p>
+    {% endif %}
     {% if cn != 'normal' %}
     <span class="inline-block mt-0.5 text-xs font-medium px-2 py-0.5 rounded-full"
           style="{% if cn == 'alert' %}background:rgba(224,59,59,0.15);color:var(--danger);
@@ -45,5 +54,6 @@
   </div>
 
 </div>
+{% if request.user.is_superuser %}</a>{% endif %}
 {% endwith %}
 {% endfor %}

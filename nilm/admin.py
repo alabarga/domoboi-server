@@ -1,4 +1,5 @@
-from django.contrib import admin
+from django.contrib import admin, messages
+from django.shortcuts import redirect
 from unfold.admin import ModelAdmin, StackedInline
 from django.utils import timezone
 from datetime import timedelta
@@ -69,7 +70,21 @@ class MeasurementAdmin(ImportExportAdmin):
     ordering = ['-timestamp']
     raw_id_fields = ['device']
     date_hierarchy = 'timestamp'
-    
+    # La tabla tiene cientos de miles de filas (270 MB): exportarla entera desborda el
+    # temp_file_limit de Postgres (InvalidCursorName) y la memoria del proceso web.
+    export_max_rows = 50_000
+
+    def export_action(self, request):
+        if request.method == 'POST':
+            n = self.get_export_queryset(request).count()
+            if n > self.export_max_rows:
+                self.message_user(request, (
+                    f'La exportación tendría {n:,} mediciones (máximo {self.export_max_rows:,}). '
+                    'Filtra por domicilio o dispositivo y por fechas antes de exportar.'
+                ).replace(',', '.'), messages.ERROR)
+                return redirect(f"{request.path.rsplit('export/', 1)[0]}?{request.GET.urlencode()}")
+        return super().export_action(request)
+
     def get_location(self, obj):
         return obj.location.description if obj.location else "-"
     get_location.short_description = 'Ubicación'

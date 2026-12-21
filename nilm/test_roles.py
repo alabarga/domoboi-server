@@ -77,10 +77,22 @@ class ImportExportTests(TestCase):
                 r = self.client.get(reverse(f'admin:nilm_{m}_{kind}'))
                 self.assertEqual(r.status_code, 200, f'{m} {kind}')
 
-    def test_measurement_has_no_import_export(self):
-        from django.urls import NoReverseMatch
-        with self.assertRaises(NoReverseMatch):
-            reverse('admin:nilm_measurement_export')
+    def test_measurement_export_needs_filter_when_too_big(self):
+        from unittest import mock
+        from .models import Device, Measurement
+        dev_a = Device.objects.create(device_id='a', location=self.loc)
+        other = Location.objects.create(description='Casa Z', address='y', location='2,2')
+        dev_b = Device.objects.create(device_id='b', location=other)
+        now = timezone.now()
+        Measurement.objects.create(device=dev_a, timestamp=now, readings=[1])
+        Measurement.objects.create(device=dev_b, timestamp=now, readings=[2])
+        url = reverse('admin:nilm_measurement_export')
+        with mock.patch('nilm.admin.MeasurementAdmin.export_max_rows', 1):
+            r = self.client.post(url, {'format': '0'})
+            self.assertRedirects(r, reverse('admin:nilm_measurement_changelist') + '?', fetch_redirect_response=False)
+            r = self.client.post(f'{url}?device__location__id__exact={self.loc.pk}', {'format': '0'})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.content.decode().count('\n'), 2)  # cabecera + 1 fila
 
     def test_export_csv_contains_row(self):
         make_event(self.loc)
